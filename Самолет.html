@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=0,viewport-fit=cover" />
+  <title>Paper Plane 3D — Tournaments</title>
+  <style>
+    :root {
+      --fg: #e9f2ff;
+      --muted: #9aa8c7;
+      --accent: #6EE7B7;
+      --gold: #FBBF24;
+      --glass: rgba(255, 255, 255, 0.1);
+      --glass-dark: rgba(15, 25, 50, 0.95);
+      --safe-top: env(safe-area-inset-top, 20px);
+    }
+    html, body {
+      height: 100%; margin: 0; background: #051021;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none;
+    }
+    #container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+    
+    /* Loading & Error Screens */
+    #loader {
+      position: fixed; inset: 0; background: #051021; z-index: 100;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--accent); font-weight: bold; font-size: 20px;
+      transition: opacity 0.5s;
+    }
+    #error-log {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.9); color: #ff5555; padding: 20px;
+      font-family: monospace; font-size: 12px; z-index: 200;
+      display: none; white-space: pre-wrap; overflow: auto;
+    }
+
+    /* HUD */
+    .hud {
+      position: fixed; left: 12px; top: var(--safe-top); padding: 10px 14px; 
+      border-radius: 12px; background: var(--glass); backdrop-filter: blur(10px);
+      color: var(--fg); font-weight: 700; font-size: 16px; display: flex; gap: 15px; 
+      align-items: center; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      border: 1px solid rgba(255,255,255,0.1); z-index: 10;
+    }
+    .hud .small { font-weight: 500; color: var(--muted); font-size: 13px; }
+    
+    /* Buttons Top Right */
+    .btn-group {
+      position: fixed; right: 12px; top: var(--safe-top); display: flex; gap: 10px; z-index: 10;
+    }
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: 12px; background: var(--glass); 
+      display: flex; align-items: center; justify-content: center; cursor: pointer; 
+      color: var(--fg); backdrop-filter: blur(10px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);
+      transition: transform 0.1s, background 0.2s;
+    }
+    .icon-btn:active { transform: scale(0.95); background: rgba(255,255,255,0.2); }
+    .icon-btn.active { background: var(--accent); color: #051021; }
+    
+    /* Panels (Shop & Tournament) */
+    .panel {
+      position: fixed; right: 12px; top: calc(60px + var(--safe-top)); width: 300px; 
+      max-width: calc(100% - 24px); border-radius: 16px; padding: 16px; 
+      background: var(--glass-dark); color: var(--fg); 
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6); display: none; font-size: 14px; 
+      border: 1px solid rgba(255,255,255,0.15); z-index: 20;
+      max-height: calc(100vh - 100px); overflow-y: auto;
+    }
+    .panel h3 { margin: 0 0 15px 0; font-size: 18px; text-align: center; color: var(--accent); }
+    
+    /* Shop Items */
+    .upg {
+      display: flex; align-items: center; justify-content: space-between; 
+      padding: 10px; border-radius: 10px; margin-bottom: 8px; 
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    }
+    .upg button { 
+      background: linear-gradient(135deg, #6EE7B7, #3B82F6); border: none; 
+      padding: 8px 12px; border-radius: 8px; color: #051021; font-weight: 800; cursor: pointer;
+    }
+    
+    /* Tournament Specifics */
+    .league-badge {
+      text-align: center; margin-bottom: 15px; padding: 10px;
+      background: rgba(255,255,255,0.05); border-radius: 8px; font-weight: bold;
+      color: var(--gold); border: 1px solid rgba(251, 191, 36, 0.3);
+    }
+    .leaderboard { list-style: none; padding: 0; margin: 0; }
+    .lb-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 10px; border-radius: 6px; margin-bottom: 4px;
+      background: rgba(0,0,0,0.2); font-size: 13px;
+    }
+    .lb-row.player { background: rgba(110, 231, 183, 0.2); border: 1px solid rgba(110, 231, 183, 0.3); font-weight: bold; }
+    .lb-rank { width: 20px; text-align: center; font-weight: bold; color: var(--muted); }
+    .lb-name { flex: 1; padding-left: 10px; }
+    .lb-score { color: var(--accent); }
+    
+    .claim-btn {
+      width: 100%; padding: 12px; margin-top: 15px; border: none; border-radius: 8px;
+      background: linear-gradient(135deg, #FBBF24, #D97706); color: #fff;
+      font-weight: bold; font-size: 16px; cursor: pointer; display: none;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.8; } 100% { opacity: 1; } }
+
+    .aim-ui {
+      position: fixed; pointer-events: none; display: none; z-index: 5;
+      width: 150px; height: 150px; transform: translate(-50%, -50%);
+    }
+    .hint {
+      position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%);
+      padding: 10px 20px; border-radius: 25px; background: rgba(0,0,0,0.6);
+      color: #fff; font-size: 14px; backdrop-filter: blur(4px); text-align: center;
+      width: 80%; max-width: 300px; transition: opacity 0.5s; pointer-events: none; z-index: 5;
+    }
+    
+    /* Notification */
+    #notif {
+      position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+      background: var(--accent); color: #051021; padding: 10px 20px;
+      border-radius: 20px; font-weight: bold; box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+      z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.3s, top 0.3s;
+    }
+    #notif.show { opacity: 1; top: 70px; }
+  </style>
+</head>
+<body>
+  <div id="loader">Загрузка ангара...</div>
+  <div id="error-log"></div>
+  <div id="container"></div>
+
+  <!-- Notifications -->
+  <div id="notif">Новый рекорд!</div>
+
+  <!-- HUD -->
+  <div class="hud">
+    <div id="coins">✦ 0</div>
+    <div class="small" id="best">Топ: 0м</div>
+  </div>
+
+  <!-- Top Right Buttons -->
+  <div class="btn-group">
+    <div class="icon-btn" id="btn-tourney">
+      <!-- Trophy Icon -->
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2"><path d="M8 21h8m-4-9v9m0-9a5 5 0 0 1-5-5V3h10v4a5 5 0 0 1-5 5z"></path></svg>
+    </div>
+    <div class="icon-btn" id="btn-shop">
+      <!-- Gear Icon -->
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06A2 2 0 0 1 2.3 16.9l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09c.7 0 1.28-.42 1.51-1a1.65 1.65 0 0 0-.33-1.82l-.06-.06A2 2 0 0 1 6.7 2.3l.06.06a1.65 1.65 0 0 0 1.82.33h.01c.7-.3 1.51-.3 2.21 0"></path></svg>
+    </div>
+  </div>
+
+  <!-- Shop Panel -->
+  <div class="panel" id="panel-shop">
+    <h3>Мастерская</h3>
+    <div id="upgrades"></div>
+    <div style="font-size:11px; color:var(--muted); margin-top:15px; text-align:center;">
+      Тяни самолет НАЗАД, чтобы запустить.<br>Двойной тап по экрану — сброс камеры.
+    </div>
+  </div>
+
+  <!-- Tournament Panel -->
+  <div class="panel" id="panel-tourney">
+    <h3>Турнир Пилотов</h3>
+    <div class="league-badge" id="league-name">Бронзовая Лига</div>
+    <div class="leaderboard" id="leaderboard">
+      <!-- Rows generated by JS -->
+    </div>
+    <button class="claim-btn" id="claim-prize">Забрать Награду!</button>
+    <div style="font-size:11px; color:var(--muted); margin-top:10px; text-align:center;">
+      Победи лидера, чтобы перейти в следующую лигу и получить приз!
+    </div>
+  </div>
+
+  <div class="hint" id="hint">Потяни самолет назад и отпусти!</div>
+
+  <svg class="aim-ui" id="aim" viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(110,231,183,0.3)" stroke-width="1" stroke-dasharray="4 4"/>
+    <line id="aimLine" x1="50" y1="50" x2="50" y2="10" stroke="#6EE7B7" stroke-width="3" stroke-linecap="round" />
+    <polygon id="aimHead" points="50,5 45,15 55,15" fill="#6EE7B7" />
+  </svg>
+
+  <script>
+    window.onerror = function(msg, url, line, col, error) {
+      const log = document.getElementById('error-log');
+      log.style.display = 'block';
+      log.innerText += `Error: ${msg}\nLine: ${line}\n\n`;
+      document.getElementById('loader').style.display = 'none';
+      return false;
+    };
+  </script>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // Remove loader
+    setTimeout(() => {
+        const l = document.getElementById('loader');
+        if(l) l.style.opacity = '0';
+        setTimeout(() => l?.remove(), 500);
+    }, 1000);
+
+    // --- State Management ---
+    const SAVE_KEY = 'paper_plane_v6_tourney';
+    const LEAGUES = ['Бронзовая', 'Серебряная', 'Золотая', 'Платиновая', 'Алмазная'];
+    const BOT_NAMES = ['Стриж', 'Сокол', 'Беркут', 'Буран', 'Гром', 'Молния', 'Ас', 'Пилот-X'];
+
+    const defaultState = { 
+        coins: 0, 
+        best: 0, 
+        upgrades: { wing:0, polish:0, mass:0 },
+        tournament: {
+            leagueIdx: 0,
+            opponents: [], // { name, score }
+            playerBestInTourney: 0,
+            active: true
+        }
+    };
+    
+    let state = load();
+
+    function load() {
+      try {
+        const data = localStorage.getItem(SAVE_KEY);
+        let s = data ? {...defaultState, ...JSON.parse(data)} : {...defaultState};
+        // Ensure tournament structure exists if migrating from old save
+        if(!s.tournament) s.tournament = defaultState.tournament;
+        if(s.tournament.opponents.length === 0) generateOpponents(s);
+        return s;
+      } catch(e) { return {...defaultState}; }
+    }
+    
+    function save() { 
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch(e){}
+      updateHUD();
+    }
+
+    // --- Tournament Logic ---
+    function generateOpponents(s) {
+        // Difficulty scaler based on upgrades and league
+        const upgradeFactor = 1 + (s.upgrades.wing + s.upgrades.polish) * 0.15;
+        const leagueFactor = 1 + (s.tournament.leagueIdx * 0.5);
+        const baseScore = Math.max(50, s.best * 0.8) * leagueFactor;
+
+        s.tournament.opponents = [];
+        // Generate 4 bots
+        for(let i=0; i<4; i++) {
+            const name = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
+            // Random score around base
+            const score = Math.floor(baseScore * (0.8 + Math.random() * 0.5));
+            s.tournament.opponents.push({ name, score });
+        }
+        s.tournament.playerBestInTourney = 0; // Reset player tourney score
+        // Sort descending
+        s.tournament.opponents.sort((a,b) => b.score - a.score);
+    }
+
+    function checkTournament(dist) {
+        if (!state.tournament.active) return;
+        
+        if (dist > state.tournament.playerBestInTourney) {
+            state.tournament.playerBestInTourney = dist;
+            showNotification(`Турнирный рекорд: ${Math.floor(dist)}м!`);
+            save();
+            renderTournament();
+        }
+    }
+
+    function claimPrize() {
+        const prize = 100 * (state.tournament.leagueIdx + 1);
+        state.coins += prize;
+        showNotification(`Награда: +${prize} монет!`);
+        
+        // Promote league
+        if(state.tournament.leagueIdx < LEAGUES.length - 1) {
+            state.tournament.leagueIdx++;
+        }
+        
+        // Regenerate
+        generateOpponents(state);
+        save();
+        renderTournament();
+        updateHUD();
+    }
+
+    function renderTournament() {
+        const t = state.tournament;
+        const el = document.getElementById('leaderboard');
+        const badge = document.getElementById('league-name');
+        const claimBtn = document.getElementById('claim-prize');
+        
+        badge.innerText = `${LEAGUES[t.leagueIdx]} Лига`;
+        el.innerHTML = '';
+
+        // Merge player into list for display
+        let list = [...t.opponents];
+        const playerEntry = { name: 'ВЫ', score: Math.floor(t.playerBestInTourney), isPlayer: true };
+        list.push(playerEntry);
+        list.sort((a,b) => b.score - a.score);
+
+        let playerRank = -1;
+
+        list.forEach((item, idx) => {
+            const rank = idx + 1;
+            const isPlayer = item.isPlayer;
+            if (isPlayer) playerRank = rank;
+
+            const row = document.createElement('li');
+            row.className = `lb-row ${isPlayer ? 'player' : ''}`;
+            row.innerHTML = `
+                <span class="lb-rank">#${rank}</span>
+                <span class="lb-name">${item.name}</span>
+                <span class="lb-score">${item.score}м</span>
+            `;
+            el.appendChild(row);
+        });
+
+        // Check win condition (Rank 1)
+        if (playerRank === 1) {
+            claimBtn.style.display = 'block';
+        } else {
+            claimBtn.style.display = 'none';
+        }
+    }
+
+    document.getElementById('claim-prize').onclick = claimPrize;
+
+    // --- UI Helpers ---
+    function showNotification(text) {
+        const n = document.getElementById('notif');
+        n.innerText = text;
+        n.classList.add('show');
+        setTimeout(() => n.classList.remove('show'), 2000);
+    }
+
+    // --- 3D Scene Setup ---
+    const container = document.getElementById('container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x051021);
+    scene.fog = new THREE.FogExp2(0x051021, 0.006);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(-10, 6, 10);
+    camera.lookAt(0, 1, 0);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.maxPolarAngle = Math.PI / 2.1;
+    controls.minDistance = 5;
+    controls.maxDistance = 60;
+    controls.enablePan = false;
+
+    // Lighting
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x081220, 1.0));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    sun.position.set(20, 50, 20);
+    scene.add(sun);
+
+    const grid = new THREE.GridHelper(500, 100, 0x1e293b, 0x0a1525);
+    grid.position.y = -0.05;
+    scene.add(grid);
+
+    // Plane Model
+    const planeGroup = new THREE.Group();
+    const planeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide, flatShading: true });
+    
+    const geom = new THREE.BufferGeometry();
+    const vertices = new Float32Array([
+        0.5, 0, 0,   -1.0, 0, 0.6,   -1.0, 0.15, 0,
+        0.5, 0, 0,   -1.0, 0.15, 0,  -1.0, 0, -0.6,
+        -0.5, 0, 0,  -1.0, -0.3, 0,  -1.0, 0.15, 0
+    ]);
+    geom.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    geom.computeVertexNormals();
+    const planeMesh = new THREE.Mesh(geom, planeMat);
+    planeGroup.add(planeMesh);
+    scene.add(planeGroup);
+
+    // --- Game Logic ---
+    const world = { g: 9.8 };
+    const base = { mass: 0.02 };
+    let flight = null;
+    let isAiming = false;
+    let aimStart = new THREE.Vector2();
+    let aimCurrent = new THREE.Vector2();
+
+    const upgDef = {
+      wing: { name: 'Крылья', desc: 'Дольше парит', cost: 20 },
+      polish: { name: 'Корпус', desc: 'Меньше трения', cost: 35 },
+      mass: { name: 'Вес', desc: 'Легче взлет', cost: 50 }
+    };
+
+    function updateHUD() {
+      document.getElementById('coins').textContent = `✦ ${Math.floor(state.coins)}`;
+      document.getElementById('best').textContent = `Топ: ${Math.floor(state.best)}м`;
+    }
+
+    function renderUpgrades() {
+      const el = document.getElementById('upgrades');
+      el.innerHTML = '';
+      Object.keys(upgDef).forEach(k => {
+        const lvl = state.upgrades[k];
+        const cost = Math.floor(upgDef[k].cost * Math.pow(1.5, lvl));
+        const div = document.createElement('div');
+        div.className = 'upg';
+        div.innerHTML = `<div><b>${upgDef[k].name} ${lvl}</b><br><small style="color:#889">${upgDef[k].desc}</small></div><button id="btn-${k}">${cost}</button>`;
+        el.appendChild(div);
+        document.getElementById(`btn-${k}`).onclick = () => {
+          if(state.coins >= cost) { state.coins -= cost; state.upgrades[k]++; save(); renderUpgrades(); }
+        };
+      });
+    }
+
+    // --- Input Handling ---
+    function getScreenPos(obj) {
+      const v = obj.position.clone().project(camera);
+      return { x: (v.x + 1) * window.innerWidth / 2, y: -(v.y - 1) * window.innerHeight / 2 };
+    }
+
+    const onDown = (x, y) => {
+      if (flight) return;
+      const s = getScreenPos(planeGroup);
+      if (Math.hypot(x - s.x, y - s.y) < 200) { // Increased hit area
+        isAiming = true;
+        aimStart.set(x, y); aimCurrent.set(x, y);
+        controls.enabled = false;
+        document.getElementById('aim').style.display = 'block';
+        document.getElementById('hint').style.opacity = '0';
+        updateAimUI();
+      }
+    };
+
+    const onMove = (x, y) => {
+      if (!isAiming) return;
+      aimCurrent.set(x, y);
+      updateAimUI();
+    };
+
+    function updateAimUI() {
+        const aimEl = document.getElementById('aim');
+        aimEl.style.left = aimStart.x + 'px';
+        aimEl.style.top = aimStart.y + 'px';
+        const dx = aimCurrent.x - aimStart.x;
+        const dy = aimCurrent.y - aimStart.y;
+        const dist = Math.min(Math.hypot(dx, dy), 200);
+        const visualAngle = Math.atan2(dy, dx) + Math.PI; // Arrow opposite to drag
+        aimEl.style.transform = `translate(-50%, -50%) rotate(${visualAngle + Math.PI/2}rad)`;
+        document.getElementById('aimLine').setAttribute('y2', 50 - (dist * 0.4));
+        document.getElementById('aimHead').setAttribute('points', `50,${50-(dist*0.4)-5} 45,${50-(dist*0.4)+5} 55,${50-(dist*0.4)+5}`);
+    }
+
+    const onUp = () => {
+      if (!isAiming) return;
+      isAiming = false;
+      document.getElementById('aim').style.display = 'none';
+      controls.enabled = true;
+
+      const dx = aimStart.x - aimCurrent.x;
+      const dy = aimStart.y - aimCurrent.y;
+      const dist = Math.hypot(dx, dy);
+      
+      if (dist < 20) return;
+
+      const power = Math.min(dist / 4, 50); // Increased max power slighly
+      const angle = Math.atan2(-dy, dx);
+      
+      const mass = base.mass * Math.pow(0.9, state.upgrades.mass);
+      const liftMod = 1 + (state.upgrades.wing * 0.2);
+      const dragMod = Math.pow(0.9, state.upgrades.polish);
+
+      flight = {
+        pos: new THREE.Vector3(0, 1.5, 0),
+        vel: new THREE.Vector3(Math.cos(angle) * power, Math.sin(angle) * power, 0),
+        mass: mass,
+        liftC: 0.05 * liftMod,
+        dragC: 0.02 * dragMod,
+        trailTimer: 0
+      };
+    };
+
+    // Listeners
+    window.addEventListener('mousedown', e => onDown(e.clientX, e.clientY));
+    window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+    window.addEventListener('mouseup', onUp);
+    container.addEventListener('touchstart', e => { e.preventDefault(); onDown(e.touches[0].clientX, e.touches[0].clientY); }, {passive: false});
+    container.addEventListener('touchmove', e => { e.preventDefault(); onMove(e.touches[0].clientX, e.touches[0].clientY); }, {passive: false});
+    container.addEventListener('touchend', onUp);
+
+    // UI Toggles
+    const togglePanel = (id) => {
+        const p = document.getElementById(id);
+        const isBlock = p.style.display === 'block';
+        // Close others
+        document.querySelectorAll('.panel').forEach(el => el.style.display = 'none');
+        document.querySelectorAll('.icon-btn').forEach(el => el.classList.remove('active'));
+        
+        if (!isBlock) {
+            p.style.display = 'block';
+            // Highlight button
+            if(id === 'panel-shop') document.getElementById('btn-shop').classList.add('active');
+            if(id === 'panel-tourney') {
+                document.getElementById('btn-tourney').classList.add('active');
+                renderTournament();
+            }
+        }
+    };
+
+    document.getElementById('btn-shop').onclick = () => togglePanel('panel-shop');
+    document.getElementById('btn-tourney').onclick = () => togglePanel('panel-tourney');
+
+    // --- Animation Loop ---
+    const clock = new THREE.Clock();
+    const trails = [];
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (flight) {
+        flight.vel.y -= world.g * dt;
+        const v = flight.vel.length();
+        if (v > 0.1) {
+            const dir = flight.vel.clone().normalize();
+            const drag = v * v * flight.dragC;
+            flight.vel.addScaledVector(dir, -drag * dt);
+            const horizSpeed = Math.abs(flight.vel.x);
+            flight.vel.y += horizSpeed * horizSpeed * flight.liftC * dt;
+        }
+
+        flight.pos.addScaledVector(flight.vel, dt);
+        planeGroup.position.copy(flight.pos);
+        if (v > 0.5) planeGroup.rotation.z = Math.atan2(flight.vel.y, flight.vel.x);
+
+        // Camera
+        const targetX = flight.pos.x - 10;
+        const targetY = Math.max(flight.pos.y + 5, 5);
+        camera.position.x += (targetX - camera.position.x) * 0.1;
+        camera.position.y += (targetY - camera.position.y) * 0.1;
+        camera.lookAt(flight.pos.x, flight.pos.y, 0);
+
+        // Trail
+        flight.trailTimer += dt;
+        if (v > 5 && flight.trailTimer > 0.05) {
+            flight.trailTimer = 0;
+            const t = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.2,0.2), new THREE.MeshBasicMaterial({color: 0x6EE7B7}));
+            t.position.copy(flight.pos);
+            scene.add(t);
+            trails.push({m:t, a:1});
+        }
+
+        // Ground Collision
+        if (flight.pos.y <= 0) {
+            const dist = Math.max(0, flight.pos.x);
+            if (dist > 0) {
+                state.coins += Math.floor(dist);
+                if (dist > state.best) {
+                    state.best = dist;
+                    showNotification("Новый рекорд!");
+                }
+                // Check tournament
+                checkTournament(dist);
+                save();
+            }
+            flight = null;
+        }
+      } else {
+        // Idle
+        planeGroup.position.lerp(new THREE.Vector3(0, 1.5, 0), 0.1);
+        planeGroup.rotation.z *= 0.9;
+        camera.position.lerp(new THREE.Vector3(-10, 6, 15), 0.05);
+        camera.lookAt(0, 2, 0);
+      }
+
+      // Cleanup trails
+      for(let i=trails.length-1; i>=0; i--) {
+          trails[i].a -= 0.02;
+          trails[i].m.material.opacity = trails[i].a;
+          trails[i].m.material.transparent = true;
+          if(trails[i].a <= 0) {
+              scene.remove(trails[i].m);
+              trails.splice(i,1);
+          }
+      }
+      renderer.render(scene, camera);
+    }
+    
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    updateHUD();
+    renderUpgrades();
+    renderTournament(); // Initial render to populate logic
+    animate();
+
+  </script>
+</body>
+</html>
